@@ -1,0 +1,57 @@
+# PIT Scout | Voxel Worlds
+
+The [research plan](RESEARCH.md) investigates scheduled exploration and persistent spatial memory across tasks. The demo currently supports single-task manipulation. See [the checklist](HUMAN_TODOS.md) for the planned four-agent study.
+
+Run from the repository root in PowerShell. Adjust the example paths for your Miniforge environment.
+
+```powershell
+Set-Location "$HOME\Projects\RoboRecover"
+$py = "$HOME\miniforge3\envs\roborecover\python.exe"
+$env:PATH = "$(Split-Path $py)\Library\bin;$env:PATH"
+& $py -m scripts.demo
+```
+
+Enter one command per line in PowerShell. The viewer stays on the single wrist camera throughout inspection and manipulation. View numbers move the arm. The default screen fixture accepts this sequence.
+
+```text
+view 0
+move 2 1
+view 0
+retrieve 2 0
+stop
+```
+
+Other commands include `view 1`, `view 2` and `wait`. Each pick requires a fresh detection. Use zero-based X then Y. The manual parser rejects invalid requests. The learned action mapping remains open.
+
+```powershell
+& $py -m scripts.demo --scripted
+& $py -m scripts.demo --scripted --headless
+& $py -m scripts.demo --layout edge
+& $py -m pytest -q
+```
+
+On edge try view 0 then view 2. The scripted sequence is a fixed smoke test for screen only. Each run creates a timestamped results directory with RGB and metric depth arrays in eye*.npz, actions.jsonl and episode.json. Seconds measure simulated time. Moved counts obstructions in removal zones. Delivery checks a 12 mm horizontal centre tolerance and centre height below 25 mm. Manual reward and unnecessary counts are null pending human definitions. An unsuccessful stop records a reason. Inspect camera records with NumPy, for example `np.load(path)['rgb']`.
+
+## Scene design
+
+Edit scenes/world.json in metres and degrees. Origin is cell (0,0). Spacing applies along world X and Y. Views specify the tool centre. Lens position is local to the upstream wrist_camera module, 0.3 mm beyond the lens rim. Green marks delivery and amber marks removal. Layouts in scenes/layouts.json have one target, zero to two movable blocks and fixed obstacles. Seeded generation samples the named split with replacement. Three training layouts and one held-out layout are a tiny engineering catalog. Expand it before drawing general conclusions.
+
+Validation checks occupancy, calibrated dimensions, spacing, endpoint IK and a fixed-block sightline to the target top after removal. It cannot prove contact success or every intermediate clearance. Add a rendered retrieval test for each new layout. Recheck occlusion after changing calibration. Narrow blocks, high piles and arbitrary clutter require new grip and motion validation.
+
+## Model and assumptions
+
+[TheRobotStudio SO-ARM100, Simulation/SO101](https://github.com/TheRobotStudio/SO-ARM100/tree/141aea7bcac2744d92998e30268c413202a56f96/Simulation/SO101) at 141aea7bcac2744d92998e30268c413202a56f96. Upstream XML and STL files are in assets with the upstream Apache 2.0 LICENSE. Runtime changes in simulation.py add a camera, lighting, tabletop and fingertip collision boxes. Robot mesh collisions are disabled, so links can pass through clutter. Position actuators follow vertical analytic IK with robot bias compensation. The pads pinch free bodies through friction. No weld, object pose assignment or assisted pickup is used. The official so101_new_calib_camera.xml includes the mount and UVC module meshes. Their collisions are disabled. The 88 degree vertical field of view is an estimate. Policy frames are recorded only at inspections. This is simulation validation only.
+
+Tested with MuJoCo 4.2.0, Gymnasium 1.4.0, PyTorch 2.16.0+cpu, SB3 2.9.2 and pytest 9.2.0. Headless still requires an OpenGL context.
+
+## Deferred PPO entry points
+
+Read HUMAN_TODOS.md first. Both commands deliberately refuse to run while the gate is active.
+
+```powershell
+& $py -m scripts.train
+& $py -m scripts.evaluate --help
+```
+
+After implementation, evaluation takes --deterministic or --no-deterministic followed by your integer seeds. All policies receive the same held-out reset sequence. Archive results/train, results/ppo.zip and results/eval before repeating. Run the Gymnasium/SB3 environment checker after implementing the spaces. No PPO run or policy comparison has been validated.
+

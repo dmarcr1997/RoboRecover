@@ -1,0 +1,4 @@
+{"open":{"split":"train","target":[3,3],"movable":[[2,1]],"fixed":[[1,0]]},
+"edge":{"split":"train","target":[3,3],"movable":[[1,3]],"fixed":[[2,1]]},
+"screen":{"split":"train","target":[2,0],"movable":[[2,1]],"fixed":[[1,0],[4,4]]},
+"test":{"split":"eval","target":[3,1],"movable":[[2,1],[3,3]],"fixed":[[1,4]]}}
