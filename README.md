@@ -68,6 +68,32 @@ A third failed placement, third incorrect report or `skip` ends the task
 without scoring. Skipping costs three seconds. The optional budget uses
 simulation seconds. Reports themselves consume no physics time.
 
+## Agent memory
+
+Create one map per agent. Use `persistent=False` for A and C, and
+`persistent=True` for B and D. Passing the map to Session connects
+inspection, manipulation and reset events automatically.
+
+```python
+from pit_scout.baselines import Memories
+from pit_scout.environment import Session
+
+memory = Memories(persistent=True)
+s = Session("screen", "results/memory-example", memory=memory)
+try:
+    s.execute("view 0")
+    print(memory.recall((2, 1)))  # observed movable block
+    print(memory.locate("movable"))  # all matching locations
+finally:
+    s.close()
+```
+
+Missing cells are unknown. A move makes the source and its immediate
+grid neighbors uncertain and the commanded destination estimated.
+Use `locate("target", include_uncertain=True)` to include stale sightings.
+The map keeps no images or command history. It accepts (x, y, level)
+keys for future use. Today's camera and controller use a single layer.
+
 ## Scene design
 
 Edit scenes/world.json in metres and degrees. Origin is cell (0,0). Spacing applies along world X and Y. Views specify the tool centre. Lens position is local to the upstream wrist_camera module, 0.3 mm beyond the lens rim. Green marks delivery and amber marks removal. Layouts in scenes/layouts.json have one target, zero to two movable blocks and fixed obstacles. Seeded generation samples the named split with replacement. Three training layouts and one held-out layout are a tiny engineering catalog. Expand it before drawing general conclusions.

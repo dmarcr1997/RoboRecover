@@ -10,8 +10,8 @@ from .camera import capture
 from .perception import detect, locations
 
 class Session:
-    """Manual command protocol. Only public() crosses the policy boundary."""
-    def __init__(self,name,out,tasks=None, w=WORLD, *, budget=None):
+    """Expose wrist observations and commanded motions to optional agent memory."""
+    def __init__(self,name,out,tasks=None, w=WORLD, *, budget=None, memory=None):
         self.name,self.out,self.w = name,Path(out),w
         self.tasks = [dict(task) for task in (tasks or [])]
         if budget is not None and (not np.isfinite(budget) or budget <= 0):
@@ -47,6 +47,9 @@ class Session:
         self._reset_attempts()
         self.task_index = 0
         self.completed_tasks = []
+        self.memory = memory
+        if memory is not None:
+            memory.reset()
 
     def _reset_attempts(self):
         self._errors = self._misses = 0
@@ -71,6 +74,8 @@ class Session:
         records = self.completed_tasks if completed else self.failed_tasks
         records.append(self.current_task)
         self.task_index += 1
+        if self.memory is not None:
+            self.memory.next_task()
         self.seen = ()
         self._reset_attempts()
         self.stats.update(score=len(self.completed_tasks), failed_tasks=len(self.failed_tasks),
@@ -86,6 +91,8 @@ class Session:
             self._observed |= any(k == kind and self._inside(i,self.positions[cell])
                                   for k,cell in self.seen)
         self.frames.append((index,rgb,depth,self.seen))
+        if self.memory is not None:
+            self.memory.update(self.public())
         np.savez_compressed(self.out/f'eye{len(self.frames)}.npz',rgb=rgb,depth=depth)
         self.stats['inspections'] += 1
 
@@ -121,6 +128,8 @@ class Session:
                 raise ValueError('inspect first and use a current detection')
             if kind=='target':
                 self.arm.retrieve(cell)
+                if self.memory is not None:
+                    self.memory.moved(cell, 'delivery')
                 self._verified = placement = self._verify_delivery()
             else:
                 if self.slot>=2:
@@ -130,6 +139,8 @@ class Session:
                              if i and self._inside(i,xy(cell,self.w))),None)
                 destination = self.w['removal'][self.slot]
                 self.arm.relocate(kind,cell,destination)
+                if self.memory is not None:
+                    self.memory.moved(cell, f'removal {self.slot}')
                 placement = body is not None and self._inside(body,destination)
                 if placement:
                     self.slot += 1
