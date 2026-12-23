@@ -32,6 +32,42 @@ Other commands include `view 1`, `view 2` and `wait`. Each pick requires a fresh
 
 On edge try view 0 then view 2. The scripted sequence is a fixed smoke test for screen only. Each run creates a timestamped results directory with RGB and metric depth arrays in eye*.npz, actions.jsonl and episode.json. Seconds measure simulated time. Moved counts obstructions in removal zones. Delivery checks a 12 mm horizontal centre tolerance and centre height below 25 mm. Manual reward and unnecessary counts are null pending human definitions. An unsuccessful stop records a reason. Inspect camera records with NumPy, for example `np.load(path)['rgb']`.
 
+## Sequential assignments
+
+Use the Python API for a finite sequence. The CLI demo still accepts manual
+commands without a task queue. The output directory must be new.
+
+```python
+from pit_scout.environment import Session
+
+tasks = [
+    {"type": "observe", "object": "target", "attribute": "color"},
+    {"type": "retrieve", "object": "target"},
+    {"type": "find", "object": "target"},
+]
+s = Session("screen", "results/example", tasks=tasks, budget=120)
+try:
+    for command in ("view 0", "move 2 1", "view 0", "observe red",
+                    "view 0", "retrieve 2 0", "find delivery"):
+        print(command, s.execute(command), s.public()["current_task"])
+    print(s.stats["score"])  # 3
+finally:
+    s.close()
+```
+
+Each true return marks one completed assignment. Only current-task frames
+and commands are public. Find accepts a grid location such as `find 2 0`,
+`find delivery` or `find removal 0`. Observation needs a detection during
+that assignment and a color report. The single target is red. Blue blocks
+use zero-based layout names such as `movable:0` for find and observe.
+They have no individually distinguishing visual markers.
+
+A failed move or retrieval counts once per executed placement command.
+Delivery requires one continuous second inside the zone after withdrawal.
+A third failed placement, third incorrect report or `skip` ends the task
+without scoring. Skipping costs three seconds. The optional budget uses
+simulation seconds. Reports themselves consume no physics time.
+
 ## Scene design
 
 Edit scenes/world.json in metres and degrees. Origin is cell (0,0). Spacing applies along world X and Y. Views specify the tool centre. Lens position is local to the upstream wrist_camera module, 0.3 mm beyond the lens rim. Green marks delivery and amber marks removal. Layouts in scenes/layouts.json have one target, zero to two movable blocks and fixed obstacles. Seeded generation samples the named split with replacement. Three training layouts and one held-out layout are a tiny engineering catalog. Expand it before drawing general conclusions.
