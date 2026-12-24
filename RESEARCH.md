@@ -6,10 +6,30 @@ Can incidental exploration and persistent spatial memory improve an
 embodied agent's performance across sequential tasks in a partially
 observable physical environment?
 
-## Start here | Proposed small pilot
+## Three projects sharing one simulator
+
+| Project | Decision model | Research contrast |
+|---|---|---|
+| 1. Explicit memory | Stable-Baselines3 DQN with an MLP | Vary memory persistence and scheduled exploration at evaluation. |
+| 2. Visual features | DQN with a wrist-image CNN and the explicit map | Test whether visual features add information beyond the structured representation. |
+| 3. Learned memory | Visual encoder with recurrent state | Compare learned retention with the explicit map under occlusion and manipulation. |
+
+Only Project 1 is in scope for the pilot. The simulation and spatial map
+are implemented. The research interfaces are open and training is gated.
+
+## Project 1 | Proposed small pilot
 
 Can scheduled exploration help an agent with memory finish more tasks
 than the same agent without scheduled exploration?
+
+Train one CPU DQN with a fixed observation shape and a seeded 50/50
+choice of memory persistence per training session. All groups retain
+within-task knowledge. Freeze the same weights for A through D. Use
+deterministic predictions and schedule external exploration only during
+evaluation, so DQN replay contains actions the training policy executed.
+The pilot counts every fourth decision across task boundaries, including
+earlier scheduled actions. Record both proposed and executed actions.
+These scheduling and sampling defaults can be revised before training.
 
 Keep all four agents so the cost of exploration without memory is visible.
 Use one duration (120 simulated seconds), one interval (N = 4 for C and D)

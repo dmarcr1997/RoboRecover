@@ -109,7 +109,9 @@ def test_catalog(name,tmp_path):
         s.close()
 
 
-def test_guardrails():
+def test_guardrails(monkeypatch):
+    from pit_scout import research
+    monkeypatch.setattr(research, "PENDING", {4})
     for i in range(10):
         assert generate(i,'train')==generate(i,'train')!=generate(i,'eval')
     limits = np.tile([-3.,3.],(5,1))

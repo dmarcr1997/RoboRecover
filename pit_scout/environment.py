@@ -227,41 +227,64 @@ class Session:
 
 
 class Scout(gym.Env):
-    def __init__(self,split,out):
+    """One episode spans multiple assignments. Only the evaluator knows the layout."""
+
+    def __init__(self, split, out, *, persistent=None, budget=120):
         from . import research as spec
         self.specification = spec
         self.observation_space = spec.observation_space()
         self.action_space = gym.spaces.Discrete(spec.action_count())
-        self.split,self.out,self.session = split,Path(out),None
+        self.split, self.out, self.session = split, Path(out), None
+        self.persistent, self.budget = persistent, budget
         self.index = 0
 
-    def reset(self,*,seed=None,options=None):
+    def inputs(self):
+        # Copy immutable beliefs so a transition cannot mutate its own 'before' state.
+        return self.session.public(), self.session.memory.snapshot()
+
+    def reset(self, *, seed=None, options=None):
+        from .memory import Memories
         super().reset(seed=seed)
         self.close()
         self.index += 1
         self.decisions = 0
-        name = generate(int(self.np_random.integers(2**31)),self.split)
-        self.session = Session(name,self.out/str(self.index))
-        self.session.stats.update(seed=seed,reward=0.)
-        return self.specification.encode(self.session.public()),{}
+        scenario_seed = int(self.np_random.integers(2**31))
+        name = generate(scenario_seed, self.split)
+        tasks = list(self.specification.assignments(name, scenario_seed))
+        if not tasks:
+            raise ValueError("Expected at least one assignment")
+        persistent = self.persistent
+        if persistent is None:
+            persistent = bool(self.np_random.integers(2))
+        memory = Memories(persistent=persistent)
+        self.session = Session(name, self.out/str(self.index), tasks=tasks,
+                               budget=self.budget, memory=memory)
+        self.session.stats.update(seed=seed, scenario_seed=scenario_seed,
+                                  persistent=persistent, reward=0.)
+        return self.specification.encode(*self.inputs()), {}
 
-    def step(self,action):
+    def step(self, action):
         from .reward import reward
         s = self.session
-        before = s.public()
-        self.specification.dispatch(int(action),before,s.execute)
-        after = s.public()
-        value = float(reward(before,action,after,s.stats['success']))
-        s.stats['reward'] += value
-        done = s.stopped or s.stats['success']
-        with (s.out/'decisions.jsonl').open('a') as f:
-            print(json.dumps(dict(action=int(action),reward=value)),file=f)
+        before = self.inputs()
+        start, score = s.d.time, s.stats["score"]
+        self.specification.dispatch(int(action), *before, s.execute)
+        after = self.inputs()
+        elapsed = s.d.time - start
+        points = s.stats["score"] - score
+        value = float(reward(before, int(action), after, points, elapsed))
+        s.stats["reward"] += value
         self.decisions += 1
-        timeout = self.decisions >=self.specification.horizon()
+        expired = s.d.time >= self.budget - 1e-9
+        done = s.current_task is None or (s.stopped and not expired)
+        timeout = not done and (expired or self.decisions >= self.specification.horizon())
+        with (s.out/'decisions.jsonl').open('a') as f:
+            print(json.dumps(dict(action=int(action), reward=value,
+                                  points=points, elapsed=elapsed)), file=f)
         if done or timeout:
-            s.stats['unnecessary'] = self.specification.unnecessary(after)
-            s.finish('stopped' if s.stopped else 'horizon')
-        return self.specification.encode(after),value,done,timeout,{}
+            reason = "deadline" if expired else "decision limit" if timeout else "ended"
+            s.finish(reason)
+        return self.specification.encode(*after), value, done, timeout, {}
 
     def close(self):
         if self.session:

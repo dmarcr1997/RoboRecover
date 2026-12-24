@@ -75,7 +75,7 @@ Create one map per agent. Use `persistent=False` for A and C, and
 inspection, manipulation and reset events automatically.
 
 ```python
-from pit_scout.baselines import Memories
+from pit_scout.memory import Memories
 from pit_scout.environment import Session
 
 memory = Memories(persistent=True)
@@ -106,14 +106,22 @@ Validation checks occupancy, calibrated dimensions, spacing, endpoint IK and a f
 
 Tested with MuJoCo 4.2.0, Gymnasium 1.4.0, PyTorch 2.16.0+cpu, SB3 2.9.2 and pytest 9.2.0. Headless still requires an OpenGL context.
 
-## Deferred PPO entry points
+## Shared DQN experiment
 
-Read HUMAN_TODOS.md first. Both commands deliberately refuse to run while the gate is active.
+Start with [the research checklist](HUMAN_TODOS.md). Training and evaluation
+are gated until the research functions are implemented. The scripted demo
+and memory example work independently. No learned checkpoint ships here.
+
+After completing the relevant gates, run these from the repository root.
+The five example seeds illustrate the CLI. Verify category coverage in your
+assignment design before treating them as pilot sequences.
 
 ```powershell
 & $py -m scripts.train
-& $py -m scripts.evaluate --help
+& $py -m scripts.evaluate 1 2 3 4 5 --split train --interval 4
 ```
 
-After implementation, evaluation takes --deterministic or --no-deterministic followed by your integer seeds. All policies receive the same held-out reset sequence. Archive results/train, results/ppo.zip and results/eval before repeating. Run the Gymnasium/SB3 environment checker after implementing the spaces. No PPO run or policy comparison has been validated.
-
+Training saves results/dqn.zip. Evaluation writes results/comparison-train
+with comparison.jsonl and per-run choices, commands and rewards. Use
+--split eval only for held-out work. Archive prior output directories
+before repeating runs. The four groups share one frozen checkpoint.

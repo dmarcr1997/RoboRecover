@@ -1,19 +1,47 @@
-# PIT Scout | Pilot checklist
+# PIT Scout | Your research tasks
 
-**Start with step 4.** Use the [memory example](README.md#agent-memory) to connect each strategy to its own map. [RESEARCH.md](RESEARCH.md) holds the full protocol.
+**Start with 1.** Use the existing map and Stable-Baselines3 DQN. The simulator, replay buffer, optimizer, session resets and matched evaluation loop are already provided. Keep the camera, robot and tasks consistent across projects.
 
-- [x] **1. Run two tasks without resetting the world.** In [tests/test_scout.py](tests/test_scout.py), copy the setup from `test_screen` into a new test. In [pit_scout/environment.py](pit_scout/environment.py), add task transitions to `Session`. Use [scripts/demo.py](scripts/demo.py) for the retrieval commands. First retrieve the target, then ask where it is. Pass when the target stays in the delivery area, the clock continues and only the second assignment is currently visible.
+## Project 1 | Does remembered spatial knowledge improve decisions?
 
-- [x] **2. Score each assignment once.** In [environment.py](pit_scout/environment.py), extend `Session.execute` and `measure` using the [scoring rules](RESEARCH.md#scoring). Keep ground truth inside the evaluator. Pass when delivery earns one point after the stability check, a correct later report earns another, and incidental sightings, retries and late completions add nothing.
+### 1. Design the robot's belief state (TODO-01)
 
-- [x] **3. Control what agents remember.** [Memories](pit_scout/baselines.py) supports task-local and persistent maps. [Tests](tests/test_memory.py) verify recall across tasks and clearing on session reset.
+Open [memory.py](pit_scout/memory.py) and [perception.py](pit_scout/perception.py). Write your representation in [research.py](pit_scout/research.py) using `observation_space()` and `encode(public, beliefs)`.
 
-- [ ] **4. Implement the four agents.** In [baselines.py](pit_scout/baselines.py), implement `strategies()` with one shared task strategy. A has neither feature, B has memory, C explores every fourth action, D has both. Pass when a log shows which inspections were exploratory and which earlier sightings influenced later decisions.
+- [ ] **Visibility.** Sketch what the robot knows on the screen layout before inspection, after seeing the blue block and after moving it. Decide how to distinguish a visible empty cell from an unseen or occluded cell. The detector currently returns positive red and blue detections only. Until you have wrist-image evidence of empty space, keep missing cells unknown.
+- [ ] **Motion.** Review `Memories.moved()`. It marks immediate neighbors uncertain and assumes the destination is estimated. Decide what sensory evidence confirms or contradicts that estimate. Trace a failed grasp and a successful move. Two visually identical blue blocks cannot be identified by simulator ID.
+- [ ] **Policy inputs.** Decide how to represent the current assignment, current detections, map contents and confidence. Include the delivery and removal zones. Decide which viewpoint or action history matters. Handle an empty first view and a finished queue. Never encode the group, layout, future tasks or simulator coordinates.
+- [ ] **Check understanding.** Compare the same wrist view with and without a remembered target. Both encodings must fit the same Gym Box. Only evidence available to the agent should differ. Verify that losing sight of the target preserves its last known location and that a contradictory sighting corrects it.
 
-- [ ] **5. Run the pilot.** In [scripts/evaluate.py](scripts/evaluate.py), add a scripted path that runs without PPO. Leave the training gate in [research.py](pit_scout/research.py) intact. Use five matched development sequences on [existing layouts](scenes/layouts.json), 120 simulated seconds each. Pass when `results/` contains 20 scores, one per agent and sequence.
+**Stop here first.** Explain how your representation lets the policy choose between looking again, reporting a remembered location and moving an obstruction. [Memory tests](tests/test_memory.py) show what is already implemented.
 
-- [ ] **6. Review the results.** In [RESEARCH.md](RESEARCH.md#todo-07--interpretation-and-data), compare B with A for memory and D with B for added exploration. Check D against A overall. Trace one incidental sighting to a later decision, or record that you found no such case.
+### 2. Choose the decisions (TODO-02)
 
-Run `python -m pytest -q` from the project root in the roborecover environment after each code change.
+- [ ] In [research.py](pit_scout/research.py), define `action_count`, `dispatch` and `horizon`. Decide how DQN selects viewpoints, objects, location reports, color reports and skips. Specify what happens when a requested pick is invisible. Check that an agent cannot exploit repeated zero-time reports. See [Session.execute](pit_scout/environment.py) for the available commands.
 
-**Stop here for the pilot.** Leave PPO, reward shaping, procedural mazes, frequency sweeps, memory removal and formal statistics for later.
+### 3. Define learning feedback (TODO-03)
+
+- [ ] In [reward.py](pit_scout/reward.py), compare a direct success, a longer search that helps a future task, a wrong guess and a skip. Decide how elapsed simulation time and future benefit affect return. Keep the evaluation score fixed. Check whether the reward accidentally encourages guessing or endless inspection.
+
+### 4. Construct a fair comparison (TODO-04)
+
+- [ ] In [research.py](pit_scout/research.py), design `assignments(layout, seed)`. Include opportunities for incidental reuse and a control where prior knowledge cannot help. Use achievable tasks. The target is always red, so a correct color alone cannot demonstrate visual reasoning. Check that the same seed reproduces the queue and that it lasts the session.
+
+### 5. Train one policy (TODO-06)
+
+- [ ] In `training()` in [research.py](pit_scout/research.py), choose the DQN budget, seed, exploration schedule, discount and replay settings. Explain how delayed benefits survive discounting. Check performance with persistence both enabled and disabled before freezing the checkpoint. [train.py](scripts/train.py) handles CPU training.
+
+### 6. Define curiosity and interpret the pilot (TODO-05 and TODO-07)
+
+- [ ] In [baselines.py](pit_scout/baselines.py), decide how `explore` picks a useful off-objective action or declines when none is available. Compare its choices with the frozen policy's suggestions.
+- [ ] In [RESEARCH.md](RESEARCH.md), compare B with A, D with B and D with A on matched sequences. Trace one later decision with and without the relevant belief. Distinguish a changed decision from a coincidental success. Report failures and uncertainty.
+
+Remove each completed number from `PENDING` in research.py after its checks pass. Training needs 01, 02, 03, 04 and 06. Evaluation also needs 05. Interpretation follows the runs.
+
+## Project 2 | Does a visual CNN add information?
+
+- [ ] Choose wrist RGB or RGB-D and design a visual encoder to combine with the same map and task inputs. Compare against Project 1 on matched layouts. Test occlusion and visually ambiguous cases. Keep the structured map so perception is the main change.
+
+## Project 3 | Can learned memory replace the map?
+
+- [ ] Compare recurrent state against explicit memory with the same visual inputs. Decide when hidden state resets, how long sequences must be and how to test forgotten or stale information. Standard SB3 DQN has no recurrent state. Select a sequence-aware training method before starting this project.
